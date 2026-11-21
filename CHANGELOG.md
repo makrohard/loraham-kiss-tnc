@@ -1,3 +1,8 @@
+# 0.6.5
+- The CONF line buffer holds 1024 bytes (was 512), the LoRaHAM daemon's STATUS bound
+  (`CONFIG_STATUS_LINE_MAX`). A STATUS line with long counters (daemon 1.5.0 adds fields) went over 511
+  bytes, was dropped whole, and the bridge stopped seeing RADIO and TX. A longer line is still dropped whole.
+
 # 0.6.4
 - `power` takes 0..22 (was 0..20). The TNC sends it in every SET and the daemon checks it against the radio,
   so the TNC's own bound only stopped a valid 21 or 22 (an SX1262 Meshstick) at load ("Config load failed").

@@ -6,11 +6,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* At least the daemon's CONF reply bound: it formats every reply into a 512-byte buffer
- * (STATUS: status[512] in config_dispatch.cpp), so any line it can send fits. 256 dropped daemon 1.2.0's
- * 283-character STATUS as over-long, and without a parsed STATUS the bridge never
- * transmits. */
-#define LHKT_CONF_LINE_MAX 512
+/* At least the daemon's CONF reply bound: it formats a STATUS line into
+ * CONFIG_STATUS_LINE_MAX = 1024 bytes, newline and NUL included (config_status.h), so any line it
+ * can send fits. 256 dropped daemon 1.2.0's 283-character STATUS as over-long, and without a parsed
+ * STATUS the bridge never transmits; 512 is below what the daemon may send with its counters at
+ * their longest. A longer line is still dropped whole. */
+#define LHKT_CONF_LINE_MAX 1024
 
 typedef struct {
     int tx_busy;

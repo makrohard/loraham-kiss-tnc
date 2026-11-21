@@ -1514,25 +1514,74 @@ static void test_conf_daemon_120_status_line_is_parsed(void)
     assert(radio_ready == 1);
 }
 
-/* KISS's maximum accepted line: 511 content bytes plus '\n'. That is at least the
- * daemon's 512-byte reply buffer (config_dispatch.cpp status[512], which holds 510
- * characters, the '\n' and the NUL). */
-static void test_conf_longest_accepted_line_is_parsed(void)
+/* A STATUS line of `total` bytes ('\n' included): RADIO=READY up front, X padding,
+ * and a trailing " TX=1" that only a parse of the whole line can see. */
+static void conf_status_line(char *text, size_t total)
 {
-    char text[520];
-    const char *head = "STATUS RADIO=READY TX=0 CAD=0 ";
-    size_t n = strlen(head);
-    int radio_ready = -1;
-    int have_status = -1;
+    const char *head = "STATUS RADIO=READY CAD=0 ";
+    const char *tail = " TX=1\n";
+    size_t n = strlen(head), t = strlen(tail);
 
     memcpy(text, head, n);
-    memset(text + n, 'X', 511 - n);
-    text[511] = '\n';
-    text[512] = '\0';
-    assert(lhkt_test_bridge_conf_feed(text, NULL, NULL, &radio_ready,
+    memset(text + n, 'X', total - n - t);
+    memcpy(text + total - t, tail, t + 1);
+    assert(strlen(text) == total);
+}
+
+/* KISS's maximum accepted line: 1023 content bytes plus '\n'. That is at least the
+ * daemon's STATUS bound (CONFIG_STATUS_LINE_MAX 1024: 1022 characters, the '\n'
+ * and the NUL). */
+static void test_conf_longest_accepted_line_is_parsed(void)
+{
+    char text[1100];
+    int radio_ready = -1;
+    int have_status = -1;
+    int tx_busy = -1;
+
+    conf_status_line(text, 1024);
+    assert(lhkt_test_bridge_conf_feed(text, &tx_busy, NULL, &radio_ready,
                                       &have_status) == LHKT_OK);
     assert(have_status == 1);
     assert(radio_ready == 1);
+    assert(tx_busy == 1);
+}
+
+/* Daemon 1.5.0's STATUS with its counters at their longest is well above 512
+ * bytes: a 1000-byte line is parsed whole (it was dropped at the 512 cap). */
+static void test_conf_1000_byte_status_line_is_parsed(void)
+{
+    char text[1100];
+    int radio_ready = -1;
+    int have_status = -1;
+    int tx_busy = -1;
+
+    conf_status_line(text, 1000);
+    assert(lhkt_test_bridge_conf_feed(text, &tx_busy, NULL, &radio_ready,
+                                      &have_status) == LHKT_OK);
+    assert(have_status == 1);
+    assert(radio_ready == 1);
+    assert(tx_busy == 1);
+}
+
+/* One byte over the cap (1024 content bytes) and a 1100-byte line are dropped
+ * whole: no STATUS, and the tail's TX=1 is not parsed. */
+static void test_conf_line_over_1024_is_dropped_whole(void)
+{
+    char text[1200];
+    size_t sizes[] = { 1025, 1100 };
+
+    for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+        int radio_ready = -1;
+        int have_status = -1;
+        int tx_busy = -1;
+
+        conf_status_line(text, sizes[k]);
+        assert(lhkt_test_bridge_conf_feed(text, &tx_busy, NULL, &radio_ready,
+                                          &have_status) == LHKT_OK);
+        assert(have_status == 0);
+        assert(radio_ready == 0);
+        assert(tx_busy == 0);
+    }
 }
 
 /* An over-long CONF line must be dropped whole: its tail ("TX=1") must not
@@ -1559,6 +1608,8 @@ int main(void)
     test_conf_txresult_status_parser();
     test_conf_daemon_120_status_line_is_parsed();
     test_conf_longest_accepted_line_is_parsed();
+    test_conf_1000_byte_status_line_is_parsed();
+    test_conf_line_over_1024_is_dropped_whole();
     test_conf_overlong_line_is_discarded();
     test_txresult_ok_forwards_trailing_rx();
     test_txresult_client_write_failure_propagates();
