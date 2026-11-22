@@ -54,7 +54,7 @@ APRS-IS.
 - RX RSSI/SNR metadata is ignored and not forwarded to KISS clients
 - TX is synchronous: while a transmission is confirmed the bridge does not service KISS client input (bounded by tx_busy_timeout_ms)
 - Per-packet log lines require --verbose
-- Radio gone (not READY, e.g. stick unplugged, or the daemon's CONF socket down) for 10 s: the KISS/TCP client is closed and new ones are refused until READY (fixed, no setting). Daemon 1.6.0+ reports each change as a `RADIO=<state>` line; an older daemon only by STATUS at CONF (re)connect
+- Radio gone (not READY, e.g. stick unplugged, or the daemon's CONF socket down) for 10 s: the KISS/TCP client is closed and new ones are refused until READY (fixed, no setting). Daemon 1.6.0+ reports each change as a `RADIO=<state>` line; an older daemon only by STATUS at CONF (re)connect, so there clients stay refused until the next CONF reconnect finds READY
 - With equal RX/TX frequencies the bridge sends no radio configuration before a transmission, so it assumes it is the only radio-profile writer on that daemon band. Another daemon client issuing a radio `SET` would leave the band on its own profile. LoRaHAM Pi Control enforces one application per band automatically; standalone deployments must arrange it themselves.
 
 ## TX policy
