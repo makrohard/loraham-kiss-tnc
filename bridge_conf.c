@@ -85,9 +85,20 @@ static int bridge_status_flag_token(const char *line,
     return 0;
 }
 
+/* One rule for the radio state, from STATUS's RADIO= token and from the daemon's RADIO=<state>
+ * broadcast (daemon 1.6.0): READY is ready, any other name (UNPLUGGED, FAILED, UNINITIALIZED,
+ * UNKNOWN) is not. `value` is the text after "RADIO=", ended by a space or the line end. */
+static void bridge_conf_set_radio(bridge_conf_state_t *state, const char *value)
+{
+    state->radio_ready = strncmp(value, "READY", 5) == 0 &&
+                         (value[5] == '\0' || value[5] == ' ');
+}
+
 static void bridge_conf_handle_line(bridge_conf_state_t *state,
                                     const char *line)
 {
+    const char *radio;
+
     int value;
 
     if (!state || !line || line[0] == '\0') {
@@ -122,14 +133,19 @@ static void bridge_conf_handle_line(bridge_conf_state_t *state,
         return;
     }
 
+    /* Its own prefix: not "STATUS RADIO=..." nor a "RADIO RADIO=..." reply. */
+    if (strncmp(line, "RADIO=", 6) == 0) {
+        bridge_conf_set_radio(state, line + 6);
+        printf("[CONF] %s\n", line);
+        return;
+    }
+
     if (strncmp(line, "STATUS ", 7) == 0) {
         state->have_status = 1;
 
-        if (strstr(line, "RADIO=READY")) {
-            state->radio_ready = 1;
-        } else if (strstr(line, "RADIO=FAILED") ||
-                   strstr(line, "RADIO=UNINITIALIZED")) {
-            state->radio_ready = 0;
+        radio = strstr(line, "RADIO=");
+        if (radio) {
+            bridge_conf_set_radio(state, radio + 6);
         }
 
         if (bridge_status_flag_token(line, "TX=", &value)) {

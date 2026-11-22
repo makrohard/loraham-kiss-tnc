@@ -127,6 +127,45 @@ static void test_conf_status_parser(void)
     assert(have_status == 1);
 }
 
+/* The daemon's RADIO=<state> broadcast (1.6.0) sets the radio state on its own line; STATUS
+ * and the broadcast share one rule: READY is ready, every other name is not (UNPLUGGED included,
+ * which STATUS left unmatched before). */
+static int conf_radio_after(const char *text)
+{
+    int radio_ready = -1;
+
+    assert(lhkt_test_bridge_conf_feed(text, NULL, NULL, &radio_ready, NULL) == LHKT_OK);
+    return radio_ready;
+}
+
+static void test_conf_radio_broadcast_line(void)
+{
+    const char *ready = "STATUS RADIO=READY TX=0 CAD=0\n";
+    char text[256];
+
+    snprintf(text, sizeof(text), "%sRADIO=UNPLUGGED\n", ready);
+    assert(conf_radio_after(text) == 0);
+    snprintf(text, sizeof(text), "%sRADIO=FAILED\n", ready);
+    assert(conf_radio_after(text) == 0);
+    snprintf(text, sizeof(text), "%sRADIO=UNKNOWN\n", ready);
+    assert(conf_radio_after(text) == 0);
+    assert(conf_radio_after("STATUS RADIO=FAILED TX=0\nRADIO=READY\n") == 1);
+    assert(conf_radio_after("RADIO=UNPLUGGED\nRADIO=READY\n") == 1);
+    /* Not the broadcast: a GET RADIO reply and an unrelated token leave the state alone. */
+    snprintf(text, sizeof(text), "%sRADIO RADIO=UNPLUGGED MODE=LORA\n", ready);
+    assert(conf_radio_after(text) == 1);
+    snprintf(text, sizeof(text), "%sXRADIO=UNPLUGGED\n", ready);
+    assert(conf_radio_after(text) == 1);
+    /* "READY" must be the whole name. */
+    assert(conf_radio_after("RADIO=READYX\n") == 0);
+}
+
+static void test_conf_status_unplugged_is_not_ready(void)
+{
+    assert(conf_radio_after("STATUS RADIO=READY TX=0\nSTATUS RADIO=UNPLUGGED TX=0 CAD=0\n") == 0);
+    assert(conf_radio_after("STATUS RADIO=READY TX=0 RADIOERR=NONE\n") == 1);
+}
+
 static void test_conf_event_transition_counters(void)
 {
     int tx_busy = -1;
@@ -1604,6 +1643,8 @@ int main(void)
     signal(SIGPIPE, SIG_IGN);
 
     test_conf_status_parser();
+    test_conf_radio_broadcast_line();
+    test_conf_status_unplugged_is_not_ready();
     test_conf_event_transition_counters();
     test_conf_txresult_status_parser();
     test_conf_daemon_120_status_line_is_parsed();
