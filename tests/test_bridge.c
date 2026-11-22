@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "../rflog.h"
 #include "ax25.h"
+#include "bridge.h"
 #include "bridge_conf.h"
 #include "bridge_kiss.h"
 #include "bridge_loraham.h"
@@ -164,6 +165,27 @@ static void test_conf_status_unplugged_is_not_ready(void)
 {
     assert(conf_radio_after("STATUS RADIO=READY TX=0\nSTATUS RADIO=UNPLUGGED TX=0 CAD=0\n") == 0);
     assert(conf_radio_after("STATUS RADIO=READY TX=0 RADIOERR=NONE\n") == 1);
+}
+
+/* The grace decision with an injected clock and the real 10 s constant. */
+static void test_radio_grace_decision(void)
+{
+    int64_t d;
+
+    /* Not READY at (re)connect or a READY -> not-READY edge starts it: 9.9 s kept, 10 s dropped. */
+    d = lhkt_test_bridge_radio_grace_next(0, 0, 1000);
+    assert(d == 11000);
+    assert(!lhkt_test_bridge_radio_grace_expired(d, 10900));
+    assert(lhkt_test_bridge_radio_grace_expired(d, 11000));
+    /* A second not-READY value (UNPLUGGED -> FAILED), a CONF loss or a reconnect keep it. */
+    assert(lhkt_test_bridge_radio_grace_next(0, d, 6000) == d);
+    assert(lhkt_test_bridge_radio_grace_next(0, d, 30000) == d);
+    /* READY cancels, before and after the deadline (admits again at once). */
+    assert(lhkt_test_bridge_radio_grace_next(1, d, 5000) == 0);
+    assert(lhkt_test_bridge_radio_grace_next(1, d, 30000) == 0);
+    assert(!lhkt_test_bridge_radio_grace_expired(0, 30000));
+    /* Available with none running stays none. */
+    assert(lhkt_test_bridge_radio_grace_next(1, 0, 5000) == 0);
 }
 
 static void test_conf_event_transition_counters(void)
@@ -1645,6 +1667,7 @@ int main(void)
     test_conf_status_parser();
     test_conf_radio_broadcast_line();
     test_conf_status_unplugged_is_not_ready();
+    test_radio_grace_decision();
     test_conf_event_transition_counters();
     test_conf_txresult_status_parser();
     test_conf_daemon_120_status_line_is_parsed();

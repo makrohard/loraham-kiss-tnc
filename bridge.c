@@ -38,6 +38,9 @@
 #define LHKT_QUEUE_POLL_USEC 100000
 #define LHKT_IDLE_POLL_SEC 5
 #define LHKT_TEST_HOOK_MAX_CALLS 16
+/* Radio-loss grace (fixed, no setting): a KISS client stays connected this long
+ * while the radio is not READY, then it is dropped and new clients are refused until READY. */
+#define LHKT_RADIO_GRACE_MS 10000
 
 /* ---- Disconnect policy ---- */
 
@@ -50,6 +53,54 @@ static int should_disconnect_kiss_client(int ret)
 int lhkt_test_bridge_should_disconnect_kiss_client(int ret)
 {
     return should_disconnect_kiss_client(ret);
+}
+#endif
+
+/* ---- Radio-loss grace ---- */
+
+#ifdef LHKT_TEST
+static int64_t radio_grace_ms = LHKT_RADIO_GRACE_MS;
+
+void lhkt_test_bridge_set_radio_grace_ms(int64_t ms)
+{
+    radio_grace_ms = ms;
+}
+#else
+#define radio_grace_ms LHKT_RADIO_GRACE_MS
+#endif
+
+/*
+ * One deadline, 0 while the radio is available (CONF connected and RADIO READY). Not available
+ * starts it, unless one runs: a second not-READY name, a CONF loss or a reconnect keep it. It
+ * lives beside client_fd, outside the CONF state that every CONF connect/disconnect resets.
+ */
+static int64_t radio_grace_next(int available, int64_t deadline_ms, int64_t now_ms)
+{
+    if (available) {
+        return 0;
+    }
+
+    if (deadline_ms == 0) {
+        return now_ms + radio_grace_ms;
+    }
+
+    return deadline_ms;
+}
+
+static int radio_grace_expired(int64_t deadline_ms, int64_t now_ms)
+{
+    return deadline_ms != 0 && now_ms >= deadline_ms;
+}
+
+#ifdef LHKT_TEST
+int64_t lhkt_test_bridge_radio_grace_next(int available, int64_t deadline_ms, int64_t now_ms)
+{
+    return radio_grace_next(available, deadline_ms, now_ms);
+}
+
+int lhkt_test_bridge_radio_grace_expired(int64_t deadline_ms, int64_t now_ms)
+{
+    return radio_grace_expired(deadline_ms, now_ms);
 }
 #endif
 
@@ -87,6 +138,8 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
     int64_t next_stats_ms;
     unsigned long cad_stats_busy_seq;
     unsigned long cad_stats_idle_seq;
+    int64_t radio_deadline_ms;
+    int64_t now_ms;
 
     kiss_decoder_t kiss_dec;
     kiss_frame_t kiss_frame;
@@ -107,6 +160,7 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
     next_stats_ms = 0;
     cad_stats_busy_seq = 0;
     cad_stats_idle_seq = 0;
+    radio_deadline_ms = 0;
 
     kiss_decoder_init(&kiss_dec);
     kiss_params_init(&kiss_params);
@@ -189,6 +243,33 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
                                       stats,
                                       &cad_stats_busy_seq,
                                       &cad_stats_idle_seq);
+
+        /* Every pass, after the drain (it may drop CONF) and before the select and the
+         * reconnect branches below that `continue`. */
+        {
+            int64_t prev_deadline_ms = radio_deadline_ms;
+
+            now_ms = bridge_runtime_now_ms();
+            radio_deadline_ms = radio_grace_next(conf_fd >= 0 && conf_state.radio_ready,
+                                                 radio_deadline_ms,
+                                                 now_ms);
+            if (prev_deadline_ms == 0 && radio_deadline_ms != 0) {
+                printf("[KISS] Radio not ready: client dropped in %lld ms unless READY\n",
+                       (long long)radio_grace_ms);
+            } else if (prev_deadline_ms != 0 && radio_deadline_ms == 0) {
+                printf("[KISS] Radio ready\n");
+            }
+
+            if (client_fd >= 0 && radio_grace_expired(radio_deadline_ms, now_ms)) {
+                printf("[KISS] Radio not ready for %lld ms, dropping client\n",
+                       (long long)radio_grace_ms);
+                lhkt_tcp_server_close(client_fd);
+                client_fd = -1;
+                kiss_decoder_init(&kiss_dec);
+                kiss_params_init(&kiss_params);
+                printf("[KISS] Waiting for client...\n");
+            }
+        }
 
         FD_ZERO(&rfds);
         max_fd = -1;
@@ -273,6 +354,22 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
             }
         }
 
+        /* Wake for the grace deadline while a client is connected (it is dropped then). */
+        if (client_fd >= 0 && radio_deadline_ms != 0) {
+            int64_t remaining_ms = radio_deadline_ms - bridge_runtime_now_ms();
+
+            if (remaining_ms < 0) {
+                remaining_ms = 0;
+            }
+
+            if (!timeout ||
+                (int64_t)tv.tv_sec * 1000 + tv.tv_usec / 1000 > remaining_ms) {
+                tv.tv_sec = (long)(remaining_ms / 1000);
+                tv.tv_usec = (long)((remaining_ms % 1000) * 1000);
+                timeout = &tv;
+            }
+        }
+
         /* Bounded fallback: when otherwise idle (daemon up, queue empty,
          * stats disabled) never block forever, so the loop keeps polling the
          * stop flag and daemon-socket liveness periodically. */
@@ -344,6 +441,15 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
                  * to avoid a 100% CPU spin until an fd frees up. */
                 fprintf(stderr, "[ERR] KISS/TCP accept failed\n");
                 bridge_runtime_sleep_ms(100);
+                client_fd = -1;
+                continue;
+            }
+
+            if (radio_grace_expired(radio_deadline_ms, bridge_runtime_now_ms())) {
+                /* Accept and close at once (never stop listening: a backlogged
+                 * client would hang in connect); READY admits again. */
+                printf("[KISS] Radio not ready, refusing client: %s\n", peer);
+                lhkt_tcp_server_close(client_fd);
                 client_fd = -1;
                 continue;
             }

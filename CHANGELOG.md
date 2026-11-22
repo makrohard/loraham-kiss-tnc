@@ -2,6 +2,9 @@
 - The CONF line buffer holds 1024 bytes (was 512), the LoRaHAM daemon's STATUS bound
   (`CONFIG_STATUS_LINE_MAX`). A STATUS line with long counters (daemon 1.5.0 adds fields) went over 511
   bytes, was dropped whole, and the bridge stopped seeing RADIO and TX. A longer line is still dropped whole.
+- A KISS client is dropped when the radio is gone: while the radio is not READY (the daemon's `RADIO=<state>`
+  line, daemon 1.6.0, or STATUS; UNPLUGGED counts) or the CONF socket is down, the client stays 10 s, then it is
+  closed and new clients are refused (accepted and closed) until READY, which admits them again at once.
 
 # 0.6.4
 - `power` takes 0..22 (was 0..20). The TNC sends it in every SET and the daemon checks it against the radio,

@@ -173,6 +173,23 @@ run_test bridge \
   "$script_dir/kiss.c" \
   "$script_dir/rflog.c" \
   "$tests_dir/test_bridge.c"
+run_test bridge_loop \
+  "$script_dir/loraham_kiss_tnc.c" \
+  "$script_dir/config.c" \
+  "$script_dir/tcp_server.c" \
+  "$script_dir/loraham_sock.c" \
+  "$script_dir/bridge.c" \
+  "$script_dir/bridge_conf.c" \
+  "$script_dir/bridge_kiss.c" \
+  "$script_dir/bridge_rx.c" \
+  "$script_dir/bridge_loraham.c" \
+  "$script_dir/bridge_runtime.c" \
+  "$script_dir/bridge_tx_queue.c" \
+  "$script_dir/ax25.c" \
+  "$script_dir/tnc2.c" \
+  "$script_dir/kiss.c" \
+  "$script_dir/rflog.c" \
+  "$tests_dir/test_bridge_loop.c"
 CFLAGS="$old_cflags"
 
 echo "[SUMMARY] OK=$ok_count FAIL=$fail_count SKIP=$skip_count"
