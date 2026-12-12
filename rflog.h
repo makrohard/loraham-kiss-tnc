@@ -32,6 +32,10 @@ int  lhkt_rflog_active(void);
 void lhkt_rflog_rx(int16_t rssi_cdbm, int16_t snr_cdb, const uint8_t *packet, size_t len);
 void lhkt_rflog_tx(const char *outcome, const uint8_t *packet, size_t len);
 
+/* Copy `len` bytes as printable text: bytes outside 0x20..0x7e, '"' and '\\' become '.'. Writes at most
+ * out_size - 1 characters plus the terminating NUL; returns the characters written. */
+size_t lhkt_printable(char *out, size_t out_size, const uint8_t *in, size_t len);
+
 /* Pure helpers, exposed for the unit test. */
 const char *lhkt_rflog_tnc2_summary(const uint8_t *packet, size_t len, char *out, size_t out_size);
 size_t lhkt_rflog_format_rx(char *out, size_t out_size, const char *utc,

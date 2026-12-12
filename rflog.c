@@ -58,28 +58,36 @@ void lhkt_rflog_set_max_bytes(size_t max_bytes)
     g_max_bytes = max_bytes;
 }
 
+/* --- Printable text: one rule for the RF log and the verbose RX line ------ */
+size_t lhkt_printable(char *out, size_t out_size, const uint8_t *in, size_t len)
+{
+    size_t i;
+
+    if (!out || out_size == 0) {
+        return 0;
+    }
+    if (len >= out_size) {
+        len = out_size - 1;
+    }
+    for (i = 0; i < len; i++) {
+        uint8_t c = in[i];
+        /* Printable only; quote and backslash would break the line's quoting. */
+        out[i] = (c >= 0x20 && c < 0x7f && c != '"' && c != '\\') ? (char)c : '.';
+    }
+    out[len] = '\0';
+    return len;
+}
+
 /* --- Summary: the TNC2 text this boundary already carries --------------- */
 const char *lhkt_rflog_tnc2_summary(const uint8_t *packet, size_t len, char *out, size_t out_size)
 {
-    size_t i;
-    size_t n;
-
     if (!packet || !out || out_size == 0) {
         return NULL;
     }
     if (len < 3 || packet[0] != 0x3c || packet[1] != 0xff || packet[2] != 0x01) {
         return NULL;
     }
-    n = len - 3;
-    if (n >= out_size) {
-        n = out_size - 1;
-    }
-    for (i = 0; i < n; i++) {
-        uint8_t c = packet[3 + i];
-        /* Printable only; quote and backslash would break the line's quoting. */
-        out[i] = (c >= 0x20 && c < 0x7f && c != '"' && c != '\\') ? (char)c : '.';
-    }
-    out[n] = '\0';
+    lhkt_printable(out, out_size, packet + 3, len - 3);
     return out;
 }
 
@@ -121,9 +129,8 @@ static size_t rflog_append_tail(char *out, size_t out_size, size_t pos,
         out[pos++] = digits[packet[i] & 0x0f];
     }
     pos = rflog_put(out, out_size, pos, " ascii=\"");
-    for (i = 0; i < len && pos + 1 < out_size; i++) {
-        uint8_t c = packet[i];
-        out[pos++] = (c >= 0x20 && c < 0x7f && c != '"' && c != '\\') ? (char)c : '.';
+    if (pos < out_size) {
+        pos += lhkt_printable(out + pos, out_size - pos, packet, len);
     }
     pos = rflog_put(out, out_size, pos, "\"\n");
     if (pos >= out_size) {

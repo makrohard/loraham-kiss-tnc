@@ -7,6 +7,7 @@
 
 #include <errno.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/select.h>
 #include <unistd.h>
 
@@ -139,7 +140,11 @@ int bridge_rx_send_tnc2_to_kiss_client(int client_fd,
     }
 
     if (lhkt_log_verbose()) {
-        printf("[TNC2 RX] %s\n", tnc2);
+        char shown[LHKT_TNC2_MAX_LINE];
+
+        /* RF text is untrusted: no control bytes reach the operator's terminal. */
+        lhkt_printable(shown, sizeof(shown), (const uint8_t *)tnc2, strlen(tnc2));
+        printf("[TNC2 RX] %s\n", shown);
     }
 
     ret = tnc2_parse_line(tnc2, &ax25);

@@ -1240,6 +1240,47 @@ static void test_invalid_tnc2_is_dropped(void)
 }
 
 
+/* RF text is untrusted: the --verbose RX line maps control bytes (here an ANSI clear-screen) to '.', the RF log's
+ * rule, so a received frame cannot drive the operator's terminal. */
+static void test_verbose_rx_line_escapes_control_bytes(void)
+{
+    int sv[2];
+    int pipefd[2];
+    int saved;
+    char out[512];
+    ssize_t n;
+    lhkt_stats_t stats;
+
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    assert(pipe(pipefd) == 0);
+    lhkt_stats_init(&stats);
+
+    lhkt_log_set_verbose(1);
+    fflush(stdout);
+    saved = dup(STDOUT_FILENO);
+    assert(saved >= 0);
+    assert(dup2(pipefd[1], STDOUT_FILENO) == STDOUT_FILENO);
+
+    (void)lhkt_test_send_tnc2_to_kiss_client(sv[0], "N0CALL-10>APRS:\x1b[2Jhi", &stats);
+
+    fflush(stdout);
+    assert(dup2(saved, STDOUT_FILENO) == STDOUT_FILENO);
+    close(saved);
+    close(pipefd[1]);
+    lhkt_log_set_verbose(0);
+
+    n = read(pipefd[0], out, sizeof(out) - 1);
+    assert(n > 0);
+    out[n] = '\0';
+    close(pipefd[0]);
+    assert(strchr(out, 0x1b) == NULL);
+    assert(strstr(out, "[TNC2 RX] N0CALL-10>APRS:.[2Jhi\n") != NULL);
+
+    close(sv[0]);
+    close(sv[1]);
+}
+
+
 static void test_client_write_failure_returns_socket_error(void)
 {
     int sv[2];
@@ -1775,6 +1816,7 @@ int main(void)
     test_ca2rxu_on_air_frame_end_to_end();
     test_nonzero_kiss_port_is_dropped();
     test_invalid_tnc2_is_dropped();
+    test_verbose_rx_line_escapes_control_bytes();
     test_client_write_failure_returns_socket_error();
     test_initial_config_uses_rx_frequency();
     test_tx_write_failure_restores_rx();
