@@ -391,20 +391,15 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
             break;
         }
 
-        /* Reconnect and config resend are time-driven (at most once per
-         * LHKT_RECONNECT_DELAY_SEC), so KISS-port activity that keeps select
-         * from timing out cannot hold them off. */
+        /* Reconnect and config resend run when select times out or once the
+         * reconnect deadline has passed, so KISS-port activity no longer holds
+         * off daemon reconnects. */
         if (ret == 0 ||
             ((conf_fd < 0 || data_fd < 0 || !config_ok) &&
              bridge_runtime_now_ms() >= next_reconnect_ms)) {
-            next_reconnect_ms = bridge_runtime_now_ms() +
-                                (int64_t)LHKT_RECONNECT_DELAY_SEC * 1000;
             if (conf_fd < 0) {
                 conf_fd = bridge_loraham_connect_conf_socket(cfg, &conf_state);
-                continue;
-            }
-
-            if (data_fd < 0) {
+            } else if (data_fd < 0) {
                 data_fd = bridge_loraham_connect_data_socket(cfg);
                 if (data_fd >= 0) {
                     if (stats) {
@@ -420,16 +415,16 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
                         config_ok = 0;
                     }
                 }
-                continue;
-            }
-
-            if (!config_ok) {
+            } else if (!config_ok) {
                 if (bridge_loraham_send_initial_config_with_state(cfg, conf_fd, &conf_state) == LHKT_OK) {
                     config_ok = 1;
                 }
-                continue;
             }
 
+            /* Counted from the END of the attempt: a CONF write can block 2 s, and a
+             * deadline already past would retry at once and never reach accept. */
+            next_reconnect_ms = bridge_runtime_now_ms() +
+                                (int64_t)LHKT_RECONNECT_DELAY_SEC * 1000;
             continue;
         }
 
