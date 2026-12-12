@@ -506,6 +506,34 @@ static void test_daemon_unavailable_at_start(void)
     rig_stop(&r);
 }
 
+/* KISS clients that connect and close every 300 ms keep select from timing out; the
+ * bridge still reconnects the daemon (both sockets) and asks its status. Each knock
+ * closes itself: an idle accepted client would let select time out. */
+static void test_reconnect_runs_while_clients_keep_knocking(void)
+{
+    rig_t r;
+    int64_t deadline;
+    int c;
+
+    rig_start(&r, 10000, 0);
+    r.conf_listen = unix_listen(r.conf_path);
+    r.data_listen = unix_listen(r.data_path);
+    deadline = now_ms() + 5000;
+    while ((r.conf_fd < 0 || r.data_fd < 0) && now_ms() < deadline) {
+        c = kiss_connect(&r);
+        close(c);
+        if (r.conf_fd < 0) {
+            r.conf_fd = accept_within(r.conf_listen, 300);
+        } else {
+            r.data_fd = accept_within(r.data_listen, 300);
+        }
+    }
+    assert(r.conf_fd >= 0 && r.data_fd >= 0);
+    answer_status(&r, STATUS_READY);
+    must_log(&r, "[CONF] STATUS", 5000);
+    rig_stop(&r);
+}
+
 static void send_kiss_frame(int fd)
 {
     ax25_frame_t ax25;
@@ -556,6 +584,7 @@ int main(void)
     test_conf_recovery_in_time_keeps_client();
     test_repeated_reconnects_keep_one_deadline();
     test_daemon_unavailable_at_start();
+    test_reconnect_runs_while_clients_keep_knocking();
     test_tx_path_conf_loss_drops_client();
 
     puts("test_bridge_loop: OK");

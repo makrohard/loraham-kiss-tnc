@@ -136,6 +136,7 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
     struct timeval tv;
     struct timeval *timeout;
     int64_t next_stats_ms;
+    int64_t next_reconnect_ms;
     unsigned long cad_stats_busy_seq;
     unsigned long cad_stats_idle_seq;
     int64_t radio_deadline_ms;
@@ -158,6 +159,7 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
     client_fd = -1;
     config_ok = 0;
     next_stats_ms = 0;
+    next_reconnect_ms = 0;
     cad_stats_busy_seq = 0;
     cad_stats_idle_seq = 0;
     radio_deadline_ms = 0;
@@ -389,7 +391,14 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
             break;
         }
 
-        if (ret == 0) {
+        /* Reconnect and config resend are time-driven (at most once per
+         * LHKT_RECONNECT_DELAY_SEC), so KISS-port activity that keeps select
+         * from timing out cannot hold them off. */
+        if (ret == 0 ||
+            ((conf_fd < 0 || data_fd < 0 || !config_ok) &&
+             bridge_runtime_now_ms() >= next_reconnect_ms)) {
+            next_reconnect_ms = bridge_runtime_now_ms() +
+                                (int64_t)LHKT_RECONNECT_DELAY_SEC * 1000;
             if (conf_fd < 0) {
                 conf_fd = bridge_loraham_connect_conf_socket(cfg, &conf_state);
                 continue;
@@ -430,11 +439,10 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
                                                peer, sizeof(peer));
             if (client_fd == LHKT_ERR_AGAIN) {
                 /* Nothing accepted, or the peer was rejected by the allow-list
-                 * (already logged in the accept): just re-select. */
+                 * (already logged in the accept). Fall through: the daemon
+                 * sockets below are still served in this pass. */
                 client_fd = -1;
-                continue;
-            }
-            if (client_fd < 0) {
+            } else if (client_fd < 0) {
                 /* On fd exhaustion (EMFILE/ENFILE/ENOBUFS/ENOMEM) the pending
                  * connection stays in the backlog and select() would report
                  * the listen fd readable again immediately — back off briefly
@@ -443,28 +451,24 @@ int lhkt_bridge_run(const lhkt_config_t *cfg, lhkt_stats_t *stats)
                 bridge_runtime_sleep_ms(100);
                 client_fd = -1;
                 continue;
-            }
-
-            if (radio_grace_expired(radio_deadline_ms, bridge_runtime_now_ms())) {
+            } else if (radio_grace_expired(radio_deadline_ms, bridge_runtime_now_ms())) {
                 /* Accept and close at once (never stop listening: a backlogged
-                 * client would hang in connect); READY admits again. */
+                 * client would hang in connect); READY admits again. Fall
+                 * through to the daemon sockets, as above. */
                 printf("[KISS] Radio not ready, refusing client: %s\n", peer);
                 lhkt_tcp_server_close(client_fd);
                 client_fd = -1;
-                continue;
-            }
-
-            if (bridge_runtime_set_fd_nonblocking(client_fd) != LHKT_OK) {
+            } else if (bridge_runtime_set_fd_nonblocking(client_fd) != LHKT_OK) {
                 fprintf(stderr, "[ERR] KISS/TCP non-blocking setup failed\n");
                 lhkt_tcp_server_close(client_fd);
                 client_fd = -1;
                 continue;
+            } else {
+                kiss_decoder_init(&kiss_dec);
+                kiss_params_init(&kiss_params);
+
+                printf("[KISS] Client connected: %s\n", peer);
             }
-
-            kiss_decoder_init(&kiss_dec);
-            kiss_params_init(&kiss_params);
-
-            printf("[KISS] Client connected: %s\n", peer);
         }
 
         if (client_fd >= 0 && FD_ISSET(client_fd, &rfds)) {
