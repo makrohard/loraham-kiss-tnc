@@ -1,10 +1,12 @@
 #include "bridge_kiss.h"
+#include "rflog.h"
 
 #include "ax25.h"
 #include "loraham_sock.h"
 #include "tnc2.h"
 
 #include <stdio.h>
+#include <string.h>
 
 /*
  * KISS ingress path.
@@ -57,7 +59,11 @@ static int bridge_kiss_handle_data_frame(const kiss_frame_t *kiss_frame,
     }
 
     if (lhkt_log_verbose()) {
-        printf("[TNC2 TX] %s\n", tnc2);
+        char shown[LHKT_TNC2_MAX_LINE];
+
+        /* Client text, as the RX line: no control bytes reach the operator's terminal. */
+        lhkt_printable(shown, sizeof(shown), (const uint8_t *)tnc2, strlen(tnc2));
+        printf("[TNC2 TX] %s\n", shown);
     }
 
     {

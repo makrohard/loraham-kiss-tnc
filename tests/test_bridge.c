@@ -1240,44 +1240,97 @@ static void test_invalid_tnc2_is_dropped(void)
 }
 
 
+/* Verbose on, stdout into a pipe: what the bridge prints between begin and end lands in `out`. */
+typedef struct {
+    int pipefd[2];
+    int saved;
+} stdout_capture_t;
+
+static void stdout_capture_begin(stdout_capture_t *cap)
+{
+    assert(pipe(cap->pipefd) == 0);
+    lhkt_log_set_verbose(1);
+    fflush(stdout);
+    cap->saved = dup(STDOUT_FILENO);
+    assert(cap->saved >= 0);
+    assert(dup2(cap->pipefd[1], STDOUT_FILENO) == STDOUT_FILENO);
+}
+
+static void stdout_capture_end(stdout_capture_t *cap, char *out, size_t out_size)
+{
+    ssize_t n;
+
+    fflush(stdout);
+    assert(dup2(cap->saved, STDOUT_FILENO) == STDOUT_FILENO);
+    close(cap->saved);
+    close(cap->pipefd[1]);
+    lhkt_log_set_verbose(0);
+    n = read(cap->pipefd[0], out, out_size - 1);
+    assert(n > 0);
+    out[n] = '\0';
+    close(cap->pipefd[0]);
+}
+
 /* RF text is untrusted: the --verbose RX line maps control bytes (here an ANSI clear-screen) to '.', the RF log's
  * rule, so a received frame cannot drive the operator's terminal. */
 static void test_verbose_rx_line_escapes_control_bytes(void)
 {
     int sv[2];
-    int pipefd[2];
-    int saved;
     char out[512];
-    ssize_t n;
     lhkt_stats_t stats;
+    stdout_capture_t cap;
 
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
-    assert(pipe(pipefd) == 0);
     lhkt_stats_init(&stats);
 
-    lhkt_log_set_verbose(1);
-    fflush(stdout);
-    saved = dup(STDOUT_FILENO);
-    assert(saved >= 0);
-    assert(dup2(pipefd[1], STDOUT_FILENO) == STDOUT_FILENO);
-
+    stdout_capture_begin(&cap);
     (void)lhkt_test_send_tnc2_to_kiss_client(sv[0], "N0CALL-10>APRS:\x1b[2Jhi", &stats);
+    stdout_capture_end(&cap, out, sizeof(out));
 
-    fflush(stdout);
-    assert(dup2(saved, STDOUT_FILENO) == STDOUT_FILENO);
-    close(saved);
-    close(pipefd[1]);
-    lhkt_log_set_verbose(0);
-
-    n = read(pipefd[0], out, sizeof(out) - 1);
-    assert(n > 0);
-    out[n] = '\0';
-    close(pipefd[0]);
     assert(strchr(out, 0x1b) == NULL);
     assert(strstr(out, "[TNC2 RX] N0CALL-10>APRS:.[2Jhi\n") != NULL);
 
     close(sv[0]);
     close(sv[1]);
+}
+
+/* The --verbose TX line (text from the KISS client's frame) follows the same rule. */
+static void test_verbose_tx_line_escapes_control_bytes(void)
+{
+    static const uint8_t ax25[] = {
+        0x82, 0xa0, 0x8e, 0xa4, 0xae, 0x9e, 0xe0,       /* APGRWO,    C=1 */
+        0x88, 0x98, 0x62, 0xa8, 0xa6, 0xa8, 0x75,       /* DL1TST-10, C=0, last */
+        0x03, 0xf0,
+        '!', 0x1b, '[', '2', 'J', 'h', 'i'
+    };
+    lhkt_config_t cfg;
+    lhkt_stats_t stats;
+    kiss_params_t params;
+    kiss_frame_t frame;
+    char out[1024];
+    stdout_capture_t cap;
+    int config_results[] = { LHKT_OK, LHKT_OK };   /* freq -> TX, then back to RX */
+
+    lhkt_config_defaults(&cfg);
+    lhkt_stats_init(&stats);
+    kiss_params_init(&params);
+    lhkt_test_bridge_reset_tx_hooks();
+    lhkt_test_bridge_set_config_results(config_results,
+                                        sizeof(config_results) / sizeof(config_results[0]));
+    lhkt_test_bridge_set_write_result(1);
+    memset(&frame, 0, sizeof(frame));
+    frame.port = 0;
+    frame.command = KISS_CMD_DATA;
+    memcpy(frame.data, ax25, sizeof(ax25));
+    frame.data_len = sizeof(ax25);
+
+    stdout_capture_begin(&cap);
+    (void)lhkt_test_handle_kiss_frame(&frame, &params, &cfg, &stats, 42);
+    stdout_capture_end(&cap, out, sizeof(out));
+
+    assert(stats.tnc2_tx == 1);
+    assert(strchr(out, 0x1b) == NULL);
+    assert(strstr(out, "[TNC2 TX] DL1TST-10>APGRWO:!.[2Jhi\n") != NULL);
 }
 
 
@@ -1817,6 +1870,7 @@ int main(void)
     test_nonzero_kiss_port_is_dropped();
     test_invalid_tnc2_is_dropped();
     test_verbose_rx_line_escapes_control_bytes();
+    test_verbose_tx_line_escapes_control_bytes();
     test_client_write_failure_returns_socket_error();
     test_initial_config_uses_rx_frequency();
     test_tx_write_failure_restores_rx();
