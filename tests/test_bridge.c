@@ -917,6 +917,79 @@ static void test_tnc2_to_kiss_output(void)
 }
 
 
+static size_t put_rx_frame(uint8_t *buf, size_t pos, int aprs_hdr,
+                           const uint8_t *body, size_t body_len)
+{
+    size_t payload_len = 4 + (aprs_hdr ? LHKT_LORAHAM_HDR_LEN : 0) + body_len;
+
+    buf[pos++] = LORAHAM_FRAME_RX_PACKET;
+    buf[pos++] = (uint8_t)(payload_len & 0xff);
+    buf[pos++] = (uint8_t)((payload_len >> 8) & 0xff);
+    memset(buf + pos, 0, 4);                  /* RSSI/SNR metadata */
+    pos += 4;
+    if (aprs_hdr) {
+        buf[pos++] = LORAHAM_APRS_HDR0;
+        buf[pos++] = LORAHAM_APRS_HDR1;
+        buf[pos++] = LORAHAM_APRS_HDR2;
+    }
+    memcpy(buf + pos, body, body_len);
+    return pos + body_len;
+}
+
+static void test_framed_rx_bad_packet_is_dropped_not_fatal(void)
+{
+    /* A received packet that is not valid APRS is a counted drop: the chunk
+     * result stays OK (no link reset) and the next packet still arrives. */
+    const char *bad = "not a tnc2 line";
+    const uint8_t raw[] = { 0xde, 0xad, 0xbe, 0xef };
+    const char *good = "N0CALL-10>APRS:hi";
+    uint8_t chunk[256];
+    uint8_t out_buf[LHKT_KISS_MAX_FRAME];
+    kiss_decoder_t dec;
+    kiss_frame_t kiss_frame;
+    ax25_frame_t ax25;
+    char out[LHKT_TNC2_MAX_LINE];
+    size_t out_len = 0;
+    loraham_framed_rx_state_t state;
+    lhkt_stats_t stats;
+    size_t pos = 0;
+    size_t i;
+    ssize_t n;
+    int got_frame = 0;
+    int ret;
+    int sv[2];
+
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+    pos = put_rx_frame(chunk, pos, 1, (const uint8_t *)bad, strlen(bad));
+    pos = put_rx_frame(chunk, pos, 0, raw, sizeof(raw));
+    pos = put_rx_frame(chunk, pos, 1, (const uint8_t *)good, strlen(good));
+
+    loraham_framed_rx_state_init(&state);
+    lhkt_stats_init(&stats);
+    assert(bridge_rx_handle_framed_chunk(sv[0], &state, chunk, pos, &stats) == LHKT_OK);
+    assert(stats.tnc2_drop == 1);
+
+    n = read(sv[1], out_buf, sizeof(out_buf));
+    assert(n > 0);
+    kiss_decoder_init(&dec);
+    for (i = 0; i < (size_t)n; i++) {
+        ret = kiss_decode_byte(&dec, out_buf[i], &kiss_frame);
+        if (ret == 1) {
+            got_frame++;
+        } else {
+            assert(ret == 0);
+        }
+    }
+    assert(got_frame == 1);
+    assert(ax25_decode_ui(kiss_frame.data, kiss_frame.data_len, &ax25) == LHKT_OK);
+    assert(tnc2_format_line(&ax25, out, sizeof(out), &out_len) == LHKT_OK);
+    assert(strcmp(out, good) == 0);
+    assert(stats.kiss_tx == 1);
+
+    close(sv[0]);
+    close(sv[1]);
+}
+
 static void test_framed_rx_v110_metadata_is_stripped(void)
 {
     int sv[2];
@@ -1695,6 +1768,7 @@ int main(void)
     test_stop_aware_wait_helpers();
     test_tnc2_to_kiss_output();
     test_framed_rx_v110_metadata_is_stripped();
+    test_framed_rx_bad_packet_is_dropped_not_fatal();
     test_framed_rx_short_metadata_is_dropped();
     test_framed_rx_survives_no_client();
     test_framed_error_is_counted();

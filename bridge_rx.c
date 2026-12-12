@@ -300,6 +300,8 @@ int bridge_rx_handle_framed_frame(int client_fd,
                                    const loraham_frame_t *frame,
                                    lhkt_stats_t *stats)
 {
+    int ret;
+
     if (!frame) {
         return LHKT_ERR;
     }
@@ -339,11 +341,14 @@ int bridge_rx_handle_framed_frame(int client_fd,
             return LHKT_OK;
         }
 
-        return bridge_rx_send_loraham_packet_to_kiss_client(
+        /* One bad packet is a counted drop, not a link error: only a failed
+         * client write goes up (the caller then drops that client). */
+        ret = bridge_rx_send_loraham_packet_to_kiss_client(
             client_fd,
             frame->payload + BRIDGE_RX_LORAHAM_META_LEN,
             frame->payload_len - BRIDGE_RX_LORAHAM_META_LEN,
             stats);
+        return ret == LHKT_ERR_CLIENT_SOCKET ? ret : LHKT_OK;
     }
 
     if (frame->type == LORAHAM_FRAME_ERROR) {
