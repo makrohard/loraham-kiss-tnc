@@ -161,6 +161,9 @@ socat -d -d \
   TCP:127.0.0.1:8001
 ```
 
+socat ends when the TNC closes the TCP link (see "Limitations": radio gone for 10 s); start it again. Each
+start creates a new PTY at the same path, so the serial application may need to reopen it.
+
 
 To reach the TNC from another machine, widen the allow-list with `--bind`
 (e.g. `--bind 192.168.0.0/24` for a LAN); the default `--bind 127.0.0.1`
@@ -170,10 +173,6 @@ listens on loopback only. See "Network exposure" above.
   --bind 192.168.0.0/24 \
   --kiss-port 8001
 ```
-The included shell script ```start-serial-kiss.sh``` starts socat configured for local use.
-It restarts socat when the TNC closes the TCP link (see "Limitations": radio gone for 10 s). Each restart
-creates a new PTY at the same path, so the serial application loses its open port and may need to reopen
-the configured device path (`/tmp/loraham_kiss` by default).
 
 ## License
 
