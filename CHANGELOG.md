@@ -1,3 +1,7 @@
+# 0.6.6
+- One received LoRa packet that is not valid APRS no longer resets the daemon link (counted as a drop); the
+  reconnect runs on time; `--verbose` RX and TX lines escape control bytes; `start-serial-kiss.sh` is removed.
+
 # 0.6.5
 - The CONF line buffer holds 1024 bytes (was 512), the LoRaHAM daemon's STATUS bound
   (`CONFIG_STATUS_LINE_MAX`). A STATUS line with long counters (daemon 1.5.0 adds fields) went over 511
