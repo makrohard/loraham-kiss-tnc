@@ -968,6 +968,9 @@ static void test_framed_rx_bad_packet_is_dropped_not_fatal(void)
     lhkt_stats_init(&stats);
     assert(bridge_rx_handle_framed_chunk(sv[0], &state, chunk, pos, &stats) == LHKT_OK);
     assert(stats.tnc2_drop == 1);
+    assert(stats.kiss_tx == 1);
+    /* EOF after the written frame: a lost frame fails the asserts below, never hangs the read. */
+    assert(shutdown(sv[0], SHUT_WR) == 0);
 
     n = read(sv[1], out_buf, sizeof(out_buf));
     assert(n > 0);
@@ -984,7 +987,6 @@ static void test_framed_rx_bad_packet_is_dropped_not_fatal(void)
     assert(ax25_decode_ui(kiss_frame.data, kiss_frame.data_len, &ax25) == LHKT_OK);
     assert(tnc2_format_line(&ax25, out, sizeof(out), &out_len) == LHKT_OK);
     assert(strcmp(out, good) == 0);
-    assert(stats.kiss_tx == 1);
 
     close(sv[0]);
     close(sv[1]);
