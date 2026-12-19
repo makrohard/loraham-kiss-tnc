@@ -43,6 +43,7 @@
 typedef struct {
     char kiss_host[LHKT_HOST_MAX];   /* listen bind address (derived from bind,
                                       * or an explicit --kiss-host override) */
+    int  kiss_host_set;              /* kiss_host was named: bind keeps it */
     int  kiss_port;
 
     /* Source-IP allow-list (--bind CIDR). A peer may connect only if its
@@ -117,9 +118,9 @@ void lhkt_config_defaults(lhkt_config_t *cfg);
 
 /* Parse a --bind / config `bind` argument: an IPv4 address ("A.B.C.D",
  * implicit /32) or CIDR ("A.B.C.D/N", N=0..32). Sets cfg->bind_net/prefix/spec
- * (the source allow-list) and derives cfg->kiss_host (the listen address:
- * loopback when the network is within 127.0.0.0/8, else 0.0.0.0). Returns
- * LHKT_OK or LHKT_ERR_FORMAT. */
+ * (the source allow-list) and, unless cfg->kiss_host_set, derives
+ * cfg->kiss_host (the listen address: loopback when the network is within
+ * 127.0.0.0/8, else 0.0.0.0). Returns LHKT_OK or LHKT_ERR_FORMAT. */
 int  lhkt_bind_apply(lhkt_config_t *cfg, const char *arg);
 
 /* True if the host-order IPv4 address is inside net_host/prefix. */

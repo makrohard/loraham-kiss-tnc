@@ -1,6 +1,8 @@
 # Unreleased
 - The daemon sockets default to `/run/loraham`, no longer to `/tmp`. For a daemon started by hand in another
   folder, name both: `--data-socket PATH --conf-socket PATH`.
+- `--kiss-host` / `kiss_host` now wins over `--bind` in any order. With LHPC before 0.16.14 set "Bind host" to
+  0.0.0.0 for LAN use (where LHPC's firewall is on: tick KISS there and apply it).
 
 # 0.6.6
 - A received LoRa packet that is not valid APRS no longer resets the daemon link; KISS clients no longer

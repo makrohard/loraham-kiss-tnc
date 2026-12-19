@@ -1,9 +1,12 @@
+#define _POSIX_C_SOURCE 200809L   /* mkstemp */
+
 #include "cli.h"
 #include "config.h"
 #include "version.h"
 
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -399,24 +402,64 @@ static void test_bind_membership(void)
     assert(lhkt_ipv4_in_cidr(0x0A000006u, 0x0A000005u, 32) == 0); /* /32 mismatch */
 }
 
-static void test_kiss_host_override(void)
+/* The config file `conf` (NULL: none), then the options; the named listen
+ * address must stand and the allow-list must be the one of bind, 10.0.0.0/8. */
+static void check_kiss_host_wins(const char *conf, char *const opts[])
 {
+    char path[] = "/tmp/lhkt_cli_host_XXXXXX";
+    char *argv[8] = { "test_cli", NULL };
+    int n = 1, fd;
     lhkt_config_t cfg;
-    /* explicit --kiss-host overrides the derived listen address; the source
-     * allow-list still comes from --bind. */
-    char *argv[] = { "test_cli", "--bind", "0.0.0.0/0",
-                     "--kiss-host", "192.168.1.5", NULL };
+
+    fd = mkstemp(path);
+    assert(fd >= 0);
+    if (conf) {
+        assert(write(fd, conf, strlen(conf)) == (ssize_t)strlen(conf));
+        argv[n++] = "--config";
+        argv[n++] = path;
+    }
+    close(fd);
+    while (*opts)
+        argv[n++] = *opts++;
+    argv[n] = NULL;
+
     lhkt_config_defaults(&cfg);
     assert(lhkt_cli_apply(argc_of(argv), argv, &cfg) == LHKT_OK);
-    assert(strcmp(cfg.kiss_host, "192.168.1.5") == 0);   /* explicit listen */
-    assert(cfg.bind_prefix == 0);                        /* allow any */
+    unlink(path);
+    assert(strcmp(cfg.kiss_host, "192.168.1.5") == 0);
+    assert(strcmp(cfg.bind_spec, "10.0.0.0/8") == 0);
+}
+
+static void test_kiss_host_wins_in_any_order(void)
+{
+    char *none[] = { NULL };
+    char *bind[] = { "--bind", "10.0.0.0/8", NULL };
+    char *bind_first[] = { "--bind", "10.0.0.0/8", "--kiss-host", "192.168.1.5", NULL };
+    char *host_first[] = { "--kiss-host", "192.168.1.5", "--bind", "10.0.0.0/8", NULL };
+
+    check_kiss_host_wins(NULL, bind_first);
+    check_kiss_host_wins(NULL, host_first);
+    check_kiss_host_wins("bind = 10.0.0.0/8\nkiss_host = 192.168.1.5\n", none);
+    check_kiss_host_wins("kiss_host = 192.168.1.5\nbind = 10.0.0.0/8\n", none);
+    check_kiss_host_wins("kiss_host = 192.168.1.5\n", bind);
+}
+
+static void test_empty_kiss_host_is_not_named(void)
+{
+    char *argv[] = { "test_cli", "--kiss-host", "", "--bind", "10.0.0.0/8", NULL };
+    lhkt_config_t cfg;
+
+    lhkt_config_defaults(&cfg);
+    assert(lhkt_cli_apply(argc_of(argv), argv, &cfg) == LHKT_OK);
+    assert(strcmp(cfg.kiss_host, "0.0.0.0") == 0);       /* derived from bind */
 }
 
 int main(void)
 {
     test_bind_cidr();
     test_bind_membership();
-    test_kiss_host_override();
+    test_kiss_host_wins_in_any_order();
+    test_empty_kiss_host_is_not_named();
     test_rx_only_and_port();
     test_config_and_cli_override();
     test_config_attached_short_form();

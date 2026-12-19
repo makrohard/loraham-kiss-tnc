@@ -163,6 +163,9 @@ int lhkt_bind_apply(lhkt_config_t *cfg, const char *arg)
              (net >> 24) & 0xFF, (net >> 16) & 0xFF,
              (net >> 8) & 0xFF, net & 0xFF, prefix);
 
+    if (cfg->kiss_host_set)          /* --kiss-host / kiss_host wins, in any order */
+        return LHKT_OK;
+
     /* Derive the listen address: bind loopback only when the whole allowed
      * network is inside 127.0.0.0/8 (so the port is not exposed on other
      * interfaces); otherwise listen on all interfaces and filter on accept. */

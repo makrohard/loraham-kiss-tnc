@@ -227,6 +227,7 @@ static int parse_cli_args(int argc, char **argv, lhkt_config_t *cfg)
             if (ret != LHKT_OK) {
                 return ret;
             }
+            cfg->kiss_host_set = cfg->kiss_host[0] != '\0';
             break;
 
         case OPT_BIND:

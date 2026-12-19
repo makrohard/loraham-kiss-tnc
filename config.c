@@ -227,7 +227,10 @@ int lhkt_config_parse_line(lhkt_config_t *cfg, char *line, unsigned int line_no)
     }
 
     if (strcmp(key, "kiss_host") == 0) {
-        return copy_string(cfg->kiss_host, sizeof(cfg->kiss_host), value);
+        int ret = copy_string(cfg->kiss_host, sizeof(cfg->kiss_host), value);
+        if (ret == LHKT_OK)
+            cfg->kiss_host_set = cfg->kiss_host[0] != '\0';
+        return ret;
     }
 
     if (strcmp(key, "bind") == 0) {
