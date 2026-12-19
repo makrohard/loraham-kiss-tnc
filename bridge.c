@@ -32,12 +32,8 @@
  */
 
 #define LHKT_RECONNECT_DELAY_SEC 1
-#define LHKT_CLIENT_WRITE_TIMEOUT_SEC 2
-#define LHKT_TX_RESTORE_RETRY_DELAY_MS 100
-#define LHKT_TX_START_WAIT_MS 500
 #define LHKT_QUEUE_POLL_USEC 100000
 #define LHKT_IDLE_POLL_SEC 5
-#define LHKT_TEST_HOOK_MAX_CALLS 16
 /* Radio-loss grace (fixed, no setting): a KISS client stays connected this long
  * while the radio is not READY, then it is dropped and new clients are refused until READY. */
 #define LHKT_RADIO_GRACE_MS 10000

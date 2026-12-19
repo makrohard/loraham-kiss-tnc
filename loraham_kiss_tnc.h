@@ -17,8 +17,6 @@
 #define LHKT_HOST_MAX           64
 
 /* Defaults */
-#define LHKT_DEFAULT_KISS_HOST   "127.0.0.1"
-
 /* Default source allow-list: loopback only (127.0.0.1/32). */
 #define LHKT_DEFAULT_BIND        "127.0.0.1"
 #define LHKT_DEFAULT_KISS_PORT   8001
