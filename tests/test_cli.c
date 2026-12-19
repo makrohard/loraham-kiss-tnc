@@ -51,6 +51,7 @@ static void test_config_and_cli_override(void)
         "--config", "/tmp/lhkt_cli_test.conf",
         "--kiss-port", "9005",
         "--data-socket", "/tmp/cli_lora_framed.sock",
+        "--conf-socket", "/tmp/cli_lora_conf.sock",
         "--rx-only",
         NULL
     };
@@ -59,6 +60,7 @@ static void test_config_and_cli_override(void)
     assert(fp != NULL);
     fprintf(fp, "kiss_port = 8002\n");
     fprintf(fp, "data_socket = /tmp/config_lora.sock\n");
+    fprintf(fp, "conf_socket = /tmp/config_loraconf.sock\n");
     fprintf(fp, "rx_only = false\n");
     fclose(fp);
 
@@ -67,6 +69,7 @@ static void test_config_and_cli_override(void)
     assert(lhkt_cli_apply(argc_of(argv), argv, &cfg) == LHKT_OK);
     assert(cfg.kiss_port == 9005);
     assert(strcmp(cfg.data_socket, "/tmp/cli_lora_framed.sock") == 0);
+    assert(strcmp(cfg.conf_socket, "/tmp/cli_lora_conf.sock") == 0);
     assert(cfg.rx_only == 1);
 
     unlink(path);
