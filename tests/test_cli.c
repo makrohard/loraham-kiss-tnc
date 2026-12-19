@@ -431,6 +431,7 @@ static void check_kiss_host_wins(const char *conf, char *const opts[])
     unlink(path);
     assert(strcmp(cfg.kiss_host, "192.168.1.5") == 0);
     assert(strcmp(cfg.bind_spec, "10.0.0.0/8") == 0);
+    assert(cfg.bind_net == 0x0A000000u && cfg.bind_prefix == 8);
 }
 
 static void test_kiss_host_wins_in_any_order(void)
