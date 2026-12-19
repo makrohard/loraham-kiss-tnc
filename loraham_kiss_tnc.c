@@ -7,17 +7,6 @@
 #include <string.h>
 #include <stdlib.h>
 #include <arpa/inet.h>
-#include <sys/stat.h>
-
-/* systemd deployments serve the daemon sockets under /run/loraham, direct/user starts under /tmp
- * (LORAHAM_SOCKET_DIR). Take the path where the daemon socket actually exists, else the /tmp
- * fallback — mirrors the daemon's clients (lorachat/igate). Only the DEFAULT; an explicit
- * --data-socket/--conf-socket (or config-file key) still overrides. */
-static const char *loraham_sockpath(const char *runp, const char *tmpp)
-{
-    struct stat st;
-    return (stat(runp, &st) == 0 && S_ISSOCK(st.st_mode)) ? runp : tmpp;
-}
 
 void lhkt_config_defaults(lhkt_config_t *cfg)
 {
@@ -30,10 +19,8 @@ void lhkt_config_defaults(lhkt_config_t *cfg)
     cfg->kiss_port = LHKT_DEFAULT_KISS_PORT;
     lhkt_bind_apply(cfg, LHKT_DEFAULT_BIND);   /* 127.0.0.1/32, loopback only */
 
-    snprintf(cfg->data_socket, sizeof(cfg->data_socket), "%s",
-             loraham_sockpath("/run/loraham/lora433f.sock", LHKT_DEFAULT_DATA_SOCKET));
-    snprintf(cfg->conf_socket, sizeof(cfg->conf_socket), "%s",
-             loraham_sockpath("/run/loraham/loraconf433.sock", LHKT_DEFAULT_CONF_SOCKET));
+    snprintf(cfg->data_socket, sizeof(cfg->data_socket), "%s", LHKT_DEFAULT_DATA_SOCKET);
+    snprintf(cfg->conf_socket, sizeof(cfg->conf_socket), "%s", LHKT_DEFAULT_CONF_SOCKET);
 
     cfg->rx_only = 0;
     cfg->verbose = 0;

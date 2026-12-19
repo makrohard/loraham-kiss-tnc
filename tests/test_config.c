@@ -15,8 +15,8 @@ static void test_defaults(void)
     assert(cfg.kiss_port == 8001);
     assert(cfg.bind_net == 0x7F000001u);
     assert(cfg.bind_prefix == 32);
-    assert(strcmp(cfg.data_socket, "/tmp/lora433f.sock") == 0);
-    assert(strcmp(cfg.conf_socket, "/tmp/loraconf433.sock") == 0);
+    assert(strcmp(cfg.data_socket, "/run/loraham/lora433f.sock") == 0);
+    assert(strcmp(cfg.conf_socket, "/run/loraham/loraconf433.sock") == 0);
     assert(cfg.rx_only == 0);
     assert(cfg.verbose == 0);
     assert(cfg.stats_interval == 900);

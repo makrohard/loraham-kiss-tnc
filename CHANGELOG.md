@@ -1,3 +1,7 @@
+# Unreleased
+- The daemon sockets default to `/run/loraham`, no longer to `/tmp`. For a daemon started by hand in another
+  folder, name both: `--data-socket PATH --conf-socket PATH`.
+
 # 0.6.6
 - A received LoRa packet that is not valid APRS no longer resets the daemon link; KISS clients no longer
   hold off daemon reconnects; `--verbose` lines escape control bytes; `start-serial-kiss.sh` is removed.

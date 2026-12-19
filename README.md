@@ -2,7 +2,7 @@
 
 KISS/TCP TNC bridge for `LoRaHAM_Daemon`.
 
-It exposes a KISS/TCP port for APRS clients and talks to the LoRaHAM daemon through its framed DATA Unix socket. The daemon socket defaults to `/run/loraham/lora433f.sock` when that socket exists (systemd deployment) and falls back to `/tmp/lora433f.sock` otherwise; override with `--data-socket`/`--conf-socket` or the config file.
+It exposes a KISS/TCP port for APRS clients and talks to the LoRaHAM daemon through its framed DATA Unix socket. The daemon sockets default to `/run/loraham/lora433f.sock` and `/run/loraham/loraconf433.sock` (a daemon run by systemd). For a daemon started by hand in another folder (its `LORAHAM_SOCKET_DIR`), name both sockets with `--data-socket PATH --conf-socket PATH` or in the config file.
 
 ```text
 APRS client <-> KISS/TCP <-> loraham_kiss_tnc <-> framed DATA socket <-> loraham_daemon

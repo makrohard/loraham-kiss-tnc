@@ -12,13 +12,13 @@ bind=127.0.0.1
 kiss_port=8001
 
 
-# Daemon sockets. Default resolves /run/loraham/* (systemd) first, /tmp/*
-# fallback; the values below are the explicit /tmp form.
-data_socket=/tmp/lora433f.sock
-conf_socket=/tmp/loraconf433.sock
+# Daemon sockets. The default folder is /run/loraham; for a daemon started by
+# hand in another folder (its LORAHAM_SOCKET_DIR), name both sockets there.
+data_socket=/run/loraham/lora433f.sock
+conf_socket=/run/loraham/loraconf433.sock
 
-#data_socket=/tmp/lora868f.sock
-#conf_socket=/tmp/loraconf868.sock
+#data_socket=/run/loraham/lora868f.sock
+#conf_socket=/run/loraham/loraconf868.sock
 
 # Set rx_only=1 for receive-only testing.
 rx_only=0
